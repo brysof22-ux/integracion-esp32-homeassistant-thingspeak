@@ -1,0 +1,8 @@
+enviar_thingspeak:
+  url: "https://api.thingspeak.com/update"
+  method: POST
+  headers:
+    THINGSPEAKAPIKEY: !secret thingspeak_write_api_key
+  content_type: "application/x-www-form-urlencoded"
+  payload: "field1={{ states('sensor.motorhealth_esp_corriente_rms') }}"
+  timeout: 10

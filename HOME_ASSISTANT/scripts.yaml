@@ -1,0 +1,13 @@
+motorhealth_envio_manual_a_thingspeak:
+  alias: MotorHealth - Envio manual a ThingSpeak
+  description: Enviar manualmente la corriente RMS mediante HTTP POST
+  sequence:
+  - condition: template
+    value_template: '{{ is_number(states(''sensor.motorhealth_esp_corriente_rms''))
+      }}
+
+      '
+  - action: rest_command.enviar_thingspeak
+    data: {}
+    response_variable: respuesta_thingspeak
+  mode: single

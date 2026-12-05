@@ -1,0 +1,105 @@
+substitutions:
+  amperios_por_voltio: "30.0"
+
+esphome:
+  name: motorhealth-esp
+  friendly_name: Motorhealth-esp
+  on_loop:
+    then:
+      - lambda: |-
+          static esphome::HighFrequencyLoopRequester bucle_rapido;
+          static bool iniciado = false;
+          static uint32_t ultima_muestra_us = 0;
+          static uint32_t inicio_ventana_ms = 0;
+          static uint32_t muestras = 0;
+          static double media = 0.0;
+          static double suma_cuadrados = 0.0;
+          static bool muestra_invalida = false;
+
+          if (!iniciado) {
+            bucle_rapido.start();
+            inicio_ventana_ms = millis();
+            iniciado = true;
+          }
+
+          const uint32_t ahora_us = micros();
+          if (ahora_us - ultima_muestra_us < 1000) return;
+          ultima_muestra_us = ahora_us;
+
+          const float voltaje = id(adc_sct).sample();
+          if (!std::isfinite(voltaje) || voltaje < 0.05f || voltaje > 3.25f) {
+            muestra_invalida = true;
+          } else {
+            ++muestras;
+            const double diferencia = voltaje - media;
+            media += diferencia / muestras;
+            suma_cuadrados += diferencia * (voltaje - media);
+          }
+
+          const uint32_t ahora_ms = millis();
+          const uint32_t ventana_ms = ahora_ms - inicio_ventana_ms;
+          if (ventana_ms < 1000) return;
+
+          const float muestras_por_segundo = muestras * 1000.0f / ventana_ms;
+          const bool medicion_valida = !muestra_invalida && muestras_por_segundo >= 500.0f &&
+                                       media > 1.25 && media < 2.05;
+          // El cálculo elimina la polarización DC y conserva el RMS de la señal AC.
+          const float corriente = medicion_valida
+              ? sqrt(std::max(0.0, suma_cuadrados / muestras)) * ${amperios_por_voltio}
+              : NAN;
+          id(corriente_rms).publish_state(corriente);
+
+          inicio_ventana_ms = ahora_ms;
+          muestras = 0;
+          media = 0.0;
+          suma_cuadrados = 0.0;
+          muestra_invalida = false;
+
+esp32:
+  variant: esp32
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret motorhealth_api_key
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+i2c:
+  id: bus_adc
+  sda: GPIO14
+  scl: GPIO27
+  frequency: 100kHz
+  scan: true
+
+ads1115:
+  - id: ads_motor
+    address: 0x48
+    i2c_id: bus_adc
+    continuous_mode: true
+
+sensor:
+  - platform: ads1115
+    id: adc_sct
+    ads1115_id: ads_motor
+    multiplexer: A0_GND
+    gain: 4.096
+    resolution: 12_BITS
+    # El valor 128 selecciona 1600 SPS en el ADS1015 de 12 bits.
+    sample_rate: 128
+    update_interval: never
+    internal: true
+
+  - platform: template
+    name: "Corriente RMS"
+    id: corriente_rms
+    unit_of_measurement: "A"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 3
+    update_interval: never

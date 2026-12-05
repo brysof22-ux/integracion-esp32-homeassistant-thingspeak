@@ -70,7 +70,7 @@ flowchart LR
 field1=0.184
 ```
 
-Las credenciales se almacenan mediante `secrets.yaml` y se excluyen del repositorio por seguridad.
+Las credenciales se almacenan mediante `secrets.yaml`.
 
 ## 6. Resultados
 
